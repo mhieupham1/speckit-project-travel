@@ -1,0 +1,688 @@
+openapi: 3.0.3
+info:
+  title: TravelGo Tours API
+  description: API for managing tours, departures, and bookings
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000/api
+    description: Development server
+
+paths:
+  /tours:
+    get:
+      summary: List tours with filtering and pagination
+      parameters:
+        - name: search
+          in: query
+          description: Search terms for tour title/description
+          schema:
+            type: string
+        - name: location
+          in: query
+          description: Filter by location slug
+          schema:
+            type: string
+        - name: minPrice
+          in: query
+          description: Minimum price filter
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          description: Maximum price filter
+          schema:
+            type: number
+            minimum: 0
+        - name: date
+          in: query
+          description: Filter by departure date (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          description: Page number for pagination
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Items per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 12
+      responses:
+        '200':
+          description: List of tours
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tours:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TourSummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  filters:
+                    $ref: '#/components/schemas/FilterOptions'
+
+  /tours/{slug}:
+    get:
+      summary: Get tour details by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Tour slug
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tour details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TourDetail'
+        '404':
+          description: Tour not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /bookings:
+    post:
+      summary: Create a new booking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingRequest'
+      responses:
+        '201':
+          description: Booking created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          description: Invalid booking data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '409':
+          description: Insufficient seats available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/tours:
+    get:
+      summary: Admin - List all tours (including inactive)
+      security:
+        - adminAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filter by active status
+          schema:
+            type: string
+            enum: [active, inactive, all]
+            default: all
+      responses:
+        '200':
+          description: Admin tour list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TourAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      summary: Admin - Create new tour
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TourCreateRequest'
+      responses:
+        '201':
+          description: Tour created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TourAdmin'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/tours/{id}:
+    get:
+      summary: Admin - Get tour by ID
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Tour details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TourAdmin'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      summary: Admin - Update tour
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TourUpdateRequest'
+      responses:
+        '200':
+          description: Tour updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TourAdmin'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      summary: Admin - Delete tour
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Tour deleted successfully
+        '400':
+          description: Cannot delete tour with bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/tours/{tourId}/departures:
+    get:
+      summary: Admin - List departures for a tour
+      security:
+        - adminAuth: []
+      parameters:
+        - name: tourId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: List of departures
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Departure'
+
+    post:
+      summary: Admin - Create new departure
+      security:
+        - adminAuth: []
+      parameters:
+        - name: tourId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartureRequest'
+      responses:
+        '201':
+          description: Departure created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Departure'
+
+  /admin/departures/{id}:
+    put:
+      summary: Admin - Update departure
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartureRequest'
+      responses:
+        '200':
+          description: Departure updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Departure'
+
+    delete:
+      summary: Admin - Delete departure
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Departure deleted successfully
+        '400':
+          description: Cannot delete departure with bookings
+
+  /admin/upload:
+    post:
+      summary: Admin - Upload image
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                tourId:
+                  type: string
+                  format: uuid
+                alt:
+                  type: string
+                orderIndex:
+                  type: integer
+      responses:
+        '201':
+          description: Image uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+
+components:
+  securitySchemes:
+    adminAuth:
+      type: http
+      scheme: bearer
+      description: NextAuth JWT token
+
+  schemas:
+    TourSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        basePrice:
+          type: number
+        currency:
+          type: string
+        durationDays:
+          type: integer
+        image:
+          $ref: '#/components/schemas/Image'
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Location'
+        nextDeparture:
+          $ref: '#/components/schemas/Departure'
+
+    TourDetail:
+      allOf:
+        - $ref: '#/components/schemas/TourSummary'
+        - type: object
+          properties:
+            descriptionMd:
+              type: string
+            images:
+              type: array
+              items:
+                $ref: '#/components/schemas/Image'
+            departures:
+              type: array
+              items:
+                $ref: '#/components/schemas/Departure'
+
+    TourAdmin:
+      allOf:
+        - $ref: '#/components/schemas/TourDetail'
+        - type: object
+          properties:
+            isActive:
+              type: boolean
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    TourCreateRequest:
+      type: object
+      required:
+        - slug
+        - title
+        - summary
+        - descriptionMd
+        - basePrice
+        - durationDays
+        - locationIds
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 500
+        descriptionMd:
+          type: string
+        basePrice:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          default: USD
+        durationDays:
+          type: integer
+          minimum: 1
+        isActive:
+          type: boolean
+          default: true
+        locationIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    TourUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/TourCreateRequest'
+        - type: object
+          properties:
+            slug:
+              readOnly: true
+
+    Location:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        country:
+          type: string
+        slug:
+          type: string
+
+    Departure:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tourId:
+          type: string
+          format: uuid
+        departDate:
+          type: string
+          format: date
+        seatsTotal:
+          type: integer
+        seatsLeft:
+          type: integer
+        priceOverride:
+          type: number
+          nullable: true
+        price:
+          type: number
+          description: Calculated price (priceOverride or tour basePrice)
+
+    DepartureRequest:
+      type: object
+      required:
+        - departDate
+        - seatsTotal
+      properties:
+        departDate:
+          type: string
+          format: date
+        seatsTotal:
+          type: integer
+          minimum: 1
+        priceOverride:
+          type: number
+          minimum: 0
+          nullable: true
+
+    Image:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        alt:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        orderIndex:
+          type: integer
+
+    BookingRequest:
+      type: object
+      required:
+        - tourId
+        - departureId
+        - fullName
+        - email
+        - phone
+        - adults
+        - children
+      properties:
+        tourId:
+          type: string
+          format: uuid
+        departureId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        adults:
+          type: integer
+          minimum: 1
+        children:
+          type: integer
+          minimum: 0
+        notes:
+          type: string
+
+    BookingResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookingCode:
+          type: string
+        status:
+          type: string
+          enum: [pending]
+        message:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+        hasNext:
+          type: boolean
+        hasPrev:
+          type: boolean
+
+    FilterOptions:
+      type: object
+      properties:
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Location'
+        priceRange:
+          type: object
+          properties:
+            min:
+              type: number
+            max:
+              type: number
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+    ValidationError:
+      type: object
+      properties:
+        error:
+          type: string
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
